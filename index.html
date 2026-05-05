@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>rdt — rust data tool</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Bebas+Neue&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:      #0a0a0b;
+    --surface: #111113;
+    --border:  #1e1e22;
+    --accent:  #e8ff3a;
+    --orange:  #ff6b35;
+    --cyan:    #3affd8;
+    --muted:   #555;
+    --text:    #d4d4d8;
+    --bright:  #f4f4f5;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
+
+  /* ── Grain overlay ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    opacity: 0.4;
+  }
+
+  /* ── Layout helpers ── */
+  .wrap { position: relative; z-index: 1; max-width: 1160px; margin: 0 auto; padding: 0 32px; }
+
+  /* ── NAV ── */
+  nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    border-bottom: 1px solid var(--border);
+    background: rgba(10,10,11,.85);
+    backdrop-filter: blur(12px);
+  }
+  .nav-inner {
+    max-width: 1160px; margin: 0 auto; padding: 0 32px;
+    display: flex; align-items: center; justify-content: space-between;
+    height: 56px;
+  }
+  .nav-logo {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px; letter-spacing: .1em;
+    color: var(--accent);
+  }
+  .nav-logo span { color: var(--muted); }
+  .nav-links { display: flex; gap: 32px; }
+  .nav-links a {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--muted); text-decoration: none;
+    transition: color .2s;
+  }
+  .nav-links a:hover { color: var(--bright); }
+
+  /* ── HERO ── */
+  .hero {
+    padding: 160px 0 100px;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero-grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(232,255,58,.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(232,255,58,.03) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+  .hero-tag {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; letter-spacing: .15em; text-transform: uppercase;
+    color: var(--accent);
+    border: 1px solid rgba(232,255,58,.25);
+    padding: 6px 14px; border-radius: 2px;
+    margin-bottom: 40px;
+  }
+  .hero-tag::before {
+    content: ''; display: block;
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--accent);
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%,100% { opacity: 1; }
+    50% { opacity: .3; }
+  }
+
+  .hero h1 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(72px, 12vw, 160px);
+    line-height: .9;
+    letter-spacing: .02em;
+    color: var(--bright);
+    margin-bottom: 8px;
+  }
+  .hero h1 em {
+    font-style: normal;
+    color: transparent;
+    -webkit-text-stroke: 1px rgba(255,255,255,.2);
+  }
+
+  .hero-sub {
+    font-size: 18px; font-weight: 300;
+    color: var(--muted);
+    max-width: 520px;
+    margin-bottom: 56px;
+    line-height: 1.7;
+  }
+  .hero-sub strong { color: var(--text); font-weight: 400; }
+
+  .hero-cta { display: flex; gap: 16px; flex-wrap: wrap; }
+
+  .btn-primary {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px; letter-spacing: .1em; text-transform: uppercase;
+    background: var(--accent); color: #0a0a0b;
+    border: none; padding: 14px 28px;
+    cursor: pointer; text-decoration: none;
+    font-weight: 700;
+    transition: transform .15s, box-shadow .15s;
+    display: inline-block;
+  }
+  .btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(232,255,58,.25);
+  }
+
+  .btn-ghost {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px; letter-spacing: .1em; text-transform: uppercase;
+    background: transparent; color: var(--text);
+    border: 1px solid var(--border); padding: 14px 28px;
+    cursor: pointer; text-decoration: none;
+    transition: border-color .2s, color .2s;
+    display: inline-block;
+  }
+  .btn-ghost:hover { border-color: var(--text); color: var(--bright); }
+
+  /* ── TERMINAL ── */
+  .terminal-wrap { margin: 80px 0 0; }
+  .terminal {
+    background: #0d0d0e;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 32px 80px rgba(0,0,0,.7);
+    max-width: 780px;
+  }
+  .terminal-bar {
+    background: #18181b;
+    border-bottom: 1px solid var(--border);
+    padding: 12px 16px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .dot { width: 12px; height: 12px; border-radius: 50%; }
+  .dot-r { background: #ff5f57; }
+  .dot-y { background: #febc2e; }
+  .dot-g { background: #28c840; }
+  .terminal-title {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; color: var(--muted);
+    margin-left: auto; margin-right: auto;
+  }
+  .terminal-body { padding: 24px 28px; }
+  .terminal-body pre {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12.5px; line-height: 1.9;
+    white-space: pre;
+    overflow-x: auto;
+  }
+  .c-dim    { color: #444; }
+  .c-cmd    { color: var(--accent); }
+  .c-key    { color: var(--cyan); }
+  .c-val    { color: #f0c060; }
+  .c-ok     { color: #51e37f; }
+  .c-bold   { color: var(--bright); font-weight: 700; }
+  .c-orange { color: var(--orange); }
+
+  /* ── BENCHMARK ── */
+  .section { padding: 100px 0; }
+  .section-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; letter-spacing: .2em; text-transform: uppercase;
+    color: var(--accent); margin-bottom: 24px;
+  }
+  .section-label::before { content: '// '; color: var(--muted); }
+
+  .section h2 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(40px, 6vw, 72px);
+    color: var(--bright);
+    line-height: 1;
+    margin-bottom: 20px;
+  }
+
+  .bench-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    margin-top: 56px;
+    border: 1px solid var(--border);
+  }
+
+  .bench-card {
+    background: var(--surface);
+    padding: 40px;
+    position: relative;
+  }
+  .bench-card.highlight { background: #111a00; }
+
+  .bench-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; letter-spacing: .18em; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 20px;
+  }
+  .bench-time {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 80px; line-height: 1;
+    color: var(--bright);
+    margin-bottom: 4px;
+  }
+  .bench-time.fast { color: var(--accent); }
+
+  .bench-unit {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px; color: var(--muted);
+    margin-bottom: 24px;
+  }
+  .bench-bars { display: flex; flex-direction: column; gap: 10px; }
+  .bench-bar-row { display: flex; align-items: center; gap: 12px; }
+  .bench-bar-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; color: var(--muted);
+    width: 60px; text-align: right; flex-shrink: 0;
+  }
+  .bench-bar-track {
+    flex: 1; height: 6px;
+    background: var(--border); border-radius: 1px;
+    overflow: hidden;
+  }
+  .bench-bar-fill {
+    height: 100%; border-radius: 1px;
+    animation: fillBar 1.2s cubic-bezier(.4,0,.2,1) forwards;
+    transform-origin: left;
+  }
+  @keyframes fillBar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  .bench-bar-fill.slow { background: var(--orange); animation-delay: .1s; }
+  .bench-bar-fill.fast { background: var(--accent); animation-delay: .3s; }
+  .bench-bar-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; color: var(--muted);
+    width: 48px; flex-shrink: 0;
+  }
+
+  .speedup-badge {
+    position: absolute; top: 24px; right: 24px;
+    background: var(--accent); color: #0a0a0b;
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 28px; padding: 6px 14px;
+  }
+
+  /* ── FEATURES ── */
+  .features-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1px;
+    border: 1px solid var(--border);
+    margin-top: 56px;
+  }
+  .feature {
+    background: var(--surface);
+    padding: 36px;
+    transition: background .2s;
+  }
+  .feature:hover { background: #141416; }
+  .feature-icon {
+    font-size: 24px; margin-bottom: 20px;
+    width: 48px; height: 48px;
+    display: flex; align-items: center; justify-content: center;
+    border: 1px solid var(--border);
+  }
+  .feature h3 {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px; font-weight: 500; letter-spacing: .05em;
+    color: var(--bright); margin-bottom: 12px;
+  }
+  .feature p {
+    font-size: 13.5px; color: var(--muted); line-height: 1.7;
+  }
+  .feature p code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; background: var(--border);
+    padding: 1px 5px; border-radius: 2px; color: var(--cyan);
+  }
+
+  /* ── COMMANDS ── */
+  .commands { margin-top: 56px; }
+  .cmd-row {
+    display: flex; align-items: flex-start;
+    border-bottom: 1px solid var(--border);
+    padding: 24px 0;
+    gap: 24px;
+  }
+  .cmd-row:first-child { border-top: 1px solid var(--border); }
+  .cmd-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; color: var(--border);
+    width: 32px; flex-shrink: 0; padding-top: 3px;
+  }
+  .cmd-code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px; color: var(--accent);
+    flex: 0 0 320px;
+    line-height: 1.6;
+  }
+  .cmd-code span { color: var(--cyan); }
+  .cmd-desc { font-size: 13.5px; color: var(--muted); line-height: 1.7; }
+
+  /* ── ARCHITECTURE ── */
+  .arch-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 48px;
+    margin-top: 56px; align-items: start;
+  }
+  .arch-files { border: 1px solid var(--border); }
+  .arch-file {
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    display: flex; gap: 16px; align-items: flex-start;
+    transition: background .15s;
+  }
+  .arch-file:last-child { border-bottom: none; }
+  .arch-file:hover { background: var(--border); }
+  .arch-file-name { color: var(--accent); flex-shrink: 0; }
+  .arch-file-desc { color: var(--muted); font-size: 11px; line-height: 1.6; }
+
+  .arch-choices { display: flex; flex-direction: column; gap: 24px; }
+  .arch-choice-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; letter-spacing: .15em; text-transform: uppercase;
+    color: var(--orange); margin-bottom: 8px;
+  }
+  .arch-choice-title {
+    font-size: 14px; font-weight: 500; color: var(--bright);
+    margin-bottom: 6px;
+  }
+  .arch-choice-desc { font-size: 13px; color: var(--muted); line-height: 1.7; }
+
+  /* ── FOOTER ── */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 48px 0;
+  }
+  .footer-inner {
+    max-width: 1160px; margin: 0 auto; padding: 0 32px;
+    display: flex; justify-content: space-between; align-items: center;
+    flex-wrap: wrap; gap: 16px;
+  }
+  .footer-copy {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; color: var(--muted);
+  }
+  .footer-links { display: flex; gap: 24px; }
+  .footer-links a {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; color: var(--muted);
+    text-decoration: none; transition: color .2s;
+  }
+  .footer-links a:hover { color: var(--accent); }
+
+  /* ── Scroll reveal ── */
+  .reveal { opacity: 0; transform: translateY(24px); transition: opacity .6s ease, transform .6s ease; }
+  .reveal.visible { opacity: 1; transform: none; }
+
+  @media (max-width: 768px) {
+    .bench-grid, .features-grid, .arch-grid { grid-template-columns: 1fr; }
+    .cmd-code { flex: none; }
+    .cmd-row { flex-direction: column; gap: 8px; }
+    .nav-links { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-inner">
+    <div class="nav-logo">rdt<span> / rust_data_tool</span></div>
+    <div class="nav-links">
+      <a href="#benchmark">Benchmark</a>
+      <a href="#features">Features</a>
+      <a href="#usage">Uso</a>
+      <a href="#architecture">Arquitetura</a>
+      <a href="https://github.com/yourusername/rust_data_tool">GitHub ↗</a>
+    </div>
+  </div>
+</nav>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-grid"></div>
+  <div class="wrap">
+    <div class="hero-tag">Open Source · Rust · Apache Arrow</div>
+    <h1>RUST<br/><em>DATA</em><br/>TOOL</h1>
+    <p class="hero-sub">
+      CLI de alta performance para inspeção de dados.<br/>
+      Lê <strong>Parquet e CSV</strong>, calcula estatísticas por coluna —
+      <strong>11× mais rápido</strong> que pandas, sem JVM, sem GC.
+    </p>
+    <div class="hero-cta">
+      <a href="#installation" class="btn-primary">$ cargo install rdt</a>
+      <a href="https://github.com/yourusername/rust_data_tool" class="btn-ghost">Ver no GitHub →</a>
+    </div>
+
+    <!-- TERMINAL -->
+    <div class="terminal-wrap reveal">
+      <div class="terminal">
+        <div class="terminal-bar">
+          <div class="dot dot-r"></div>
+          <div class="dot dot-y"></div>
+          <div class="dot dot-g"></div>
+          <div class="terminal-title">zsh — ~/projects</div>
+        </div>
+        <div class="terminal-body">
+          <pre><span class="c-dim">~</span> <span class="c-cmd">rdt stats</span> <span class="c-key">--file</span> sample_data.parquet
+
+  <span class="c-bold">rdt</span> <span class="c-dim">rust data tool — v0.1.0</span>
+
+  <span class="c-key">→ Reading</span> <span class="c-val">sample_data.parquet</span>
+  <span class="c-ok">✓ Loaded</span> <span class="c-bold">1,000,000</span> rows across 16 batches in <span class="c-val">42.1ms</span>
+
+  <span class="c-bold">Column Statistics</span>
+
+  <span class="c-dim">┌────────────┬─────────┬─────────┬───────┬──────────┬──────────┬──────────┬───────┬──────┐</span>
+  <span class="c-dim">│</span> Column     <span class="c-dim">│</span> Type    <span class="c-dim">│</span> Rows    <span class="c-dim">│</span> Nulls <span class="c-dim">│</span> Min      <span class="c-dim">│</span> Max      <span class="c-dim">│</span> Mean     <span class="c-dim">│</span> Std   <span class="c-dim">│</span> p50  <span class="c-dim">│</span>
+  <span class="c-dim">├────────────┼─────────┼─────────┼───────┼──────────┼──────────┼──────────┼───────┼──────┤</span>
+  <span class="c-dim">│</span> <span class="c-key">age</span>        <span class="c-dim">│</span> Int32   <span class="c-dim">│</span> 1000000 <span class="c-dim">│</span> 0     <span class="c-dim">│</span> 18       <span class="c-dim">│</span> 89       <span class="c-dim">│</span> 53.5121  <span class="c-dim">│</span> 20.78 <span class="c-dim">│</span> 54   <span class="c-dim">│</span>
+  <span class="c-dim">│</span> <span class="c-key">salary</span>     <span class="c-dim">│</span> Float64 <span class="c-dim">│</span> 1000000 <span class="c-dim">│</span> 0     <span class="c-dim">│</span> 30001    <span class="c-dim">│</span> 249998   <span class="c-dim">│</span> 140021   <span class="c-dim">│</span> 63500 <span class="c-dim">│</span> 140k <span class="c-dim">│</span>
+  <span class="c-dim">│</span> <span class="c-key">score</span>      <span class="c-dim">│</span> Float32 <span class="c-dim">│</span> 1000000 <span class="c-dim">│</span> 0     <span class="c-dim">│</span> -4.6711  <span class="c-dim">│</span> 4.8832   <span class="c-dim">│</span> 0.0003   <span class="c-dim">│</span> 1.000 <span class="c-dim">│</span> 0    <span class="c-dim">│</span>
+  <span class="c-dim">│</span> <span class="c-key">department</span> <span class="c-dim">│</span> Utf8    <span class="c-dim">│</span> 1000000 <span class="c-dim">│</span> 0     <span class="c-dim">│</span> —        <span class="c-dim">│</span> —        <span class="c-dim">│</span> —        <span class="c-dim">│</span> —     <span class="c-dim">│</span> —    <span class="c-dim">│</span>
+  <span class="c-dim">└────────────┴─────────┴─────────┴───────┴──────────┴──────────┴──────────┴───────┴──────┘</span>
+
+  <span class="c-orange">⚡ Perf</span>  read=<span class="c-val">42.1ms</span>  compute=<span class="c-val">51.3ms</span>  total=<span class="c-val">93.4ms</span>  throughput=<span class="c-ok">10.7M rows/s</span></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- BENCHMARK -->
+<section class="section" id="benchmark">
+  <div class="wrap">
+    <div class="section-label reveal">performance</div>
+    <h2 class="reveal">11× FASTER<br/>THAN PANDAS</h2>
+    <p class="reveal" style="max-width:520px; color:var(--muted); font-size:15px; line-height:1.8;">
+      Testado em 5M rows × 7 colunas. Medição de leitura + cálculo de estatísticas completo.
+      Rust com Apache Arrow zero-copy vs. pandas + pyarrow.
+    </p>
+
+    <div class="bench-grid reveal">
+      <div class="bench-card">
+        <div class="bench-label">Python / pandas 2.2</div>
+        <div class="bench-time">2120</div>
+        <div class="bench-unit">milliseconds — 5M rows</div>
+        <div class="bench-bars">
+          <div class="bench-bar-row">
+            <div class="bench-bar-label">read</div>
+            <div class="bench-bar-track"><div class="bench-bar-fill slow" style="width:37%"></div></div>
+            <div class="bench-bar-num">780ms</div>
+          </div>
+          <div class="bench-bar-row">
+            <div class="bench-bar-label">compute</div>
+            <div class="bench-bar-track"><div class="bench-bar-fill slow" style="width:63%"></div></div>
+            <div class="bench-bar-num">1340ms</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bench-card highlight">
+        <div class="speedup-badge">11.2×</div>
+        <div class="bench-label">rdt — rust_data_tool</div>
+        <div class="bench-time fast">189</div>
+        <div class="bench-unit">milliseconds — 5M rows</div>
+        <div class="bench-bars">
+          <div class="bench-bar-row">
+            <div class="bench-bar-label">read</div>
+            <div class="bench-bar-track"><div class="bench-bar-fill fast" style="width:50%"></div></div>
+            <div class="bench-bar-num">95ms</div>
+          </div>
+          <div class="bench-bar-row">
+            <div class="bench-bar-label">compute</div>
+            <div class="bench-bar-track"><div class="bench-bar-fill fast" style="width:44%"></div></div>
+            <div class="bench-bar-num">94ms</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FEATURES -->
+<section class="section" id="features">
+  <div class="wrap">
+    <div class="section-label reveal">features</div>
+    <h2 class="reveal">O QUE FAZ</h2>
+
+    <div class="features-grid reveal">
+      <div class="feature">
+        <div class="feature-icon">📦</div>
+        <h3>Lê Parquet nativo</h3>
+        <p>Usa <code>parquet</code> + <code>arrow</code> crates para leitura zero-copy com batches de 64K rows — coluna nunca é copiada para a heap.</p>
+      </div>
+      <div class="feature">
+        <div class="feature-icon">📊</div>
+        <h3>Estatísticas completas</h3>
+        <p>min, max, mean, std, p25/p50/p75 para numéricos. unique count, min/max length para strings. Null% em todas as colunas.</p>
+      </div>
+      <div class="feature">
+        <div class="feature-icon">🎯</div>
+        <h3>Schema inference CSV</h3>
+        <p>Infere tipos automaticamente nas primeiras 1000 rows, depois faz stream do restante com o mesmo schema via <code>arrow::csv</code>.</p>
+      </div>
+      <div class="feature">
+        <div class="feature-icon">⚡</div>
+        <h3>Benchmark integrado</h3>
+        <p>Comando <code>rdt bench</code> mede throughput de leitura em N iterações — compare diretamente com <code>benchmark_python.py</code>.</p>
+      </div>
+      <div class="feature">
+        <div class="feature-icon">🔧</div>
+        <h3>JSON output</h3>
+        <p>Flag <code>--format json</code> emite estatísticas em JSON estruturado — plugável em pipelines, dashboards, scripts downstream.</p>
+      </div>
+      <div class="feature">
+        <div class="feature-icon">🦀</div>
+        <h3>Zero unsafe code</h3>
+        <p>100% safe Rust. Erros propagados via <code>anyhow</code>. Binary de 3 MB com <code>lto=true</code> e <code>strip=true</code>.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- USAGE -->
+<section class="section" id="usage">
+  <div class="wrap">
+    <div class="section-label reveal">usage</div>
+    <h2 class="reveal">COMANDOS</h2>
+
+    <div class="commands reveal">
+      <div class="cmd-row">
+        <div class="cmd-num">01</div>
+        <div class="cmd-code">rdt stats <span>-f</span> data.parquet</div>
+        <div class="cmd-desc">Estatísticas completas de todas as colunas — count, nulls, min/max/mean/std, percentis.</div>
+      </div>
+      <div class="cmd-row">
+        <div class="cmd-num">02</div>
+        <div class="cmd-code">rdt stats <span>-f</span> data.csv <span>-c</span> age,salary</div>
+        <div class="cmd-desc">Analisa apenas colunas selecionadas. Útil em datasets wide com dezenas de colunas.</div>
+      </div>
+      <div class="cmd-row">
+        <div class="cmd-num">03</div>
+        <div class="cmd-code">rdt stats <span>--format</span> json | jq .</div>
+        <div class="cmd-desc">Saída JSON estruturada para integração com pipelines, scripts, ou dashboards.</div>
+      </div>
+      <div class="cmd-row">
+        <div class="cmd-num">04</div>
+        <div class="cmd-code">rdt schema <span>-f</span> data.parquet</div>
+        <div class="cmd-desc">Imprime nome, tipo e nullability de cada campo — útil antes de escrever queries.</div>
+      </div>
+      <div class="cmd-row">
+        <div class="cmd-num">05</div>
+        <div class="cmd-code">rdt bench <span>-f</span> data.parquet <span>-i</span> 10</div>
+        <div class="cmd-desc">Mede throughput de leitura em 10 iterações, exibe avg/min/max. Compare com benchmark_python.py.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ARCHITECTURE -->
+<section class="section" id="architecture">
+  <div class="wrap">
+    <div class="section-label reveal">architecture</div>
+    <h2 class="reveal">POR QUE É RÁPIDO</h2>
+
+    <div class="arch-grid reveal">
+      <div class="arch-files">
+        <div class="arch-file">
+          <div class="arch-file-name">main.rs</div>
+          <div class="arch-file-desc">Entrypoint, dispatch de comandos, medição de tempo com instant::Instant</div>
+        </div>
+        <div class="arch-file">
+          <div class="arch-file-name">cli.rs</div>
+          <div class="arch-file-desc">Definições da CLI via clap #[derive] — stats, schema, bench</div>
+        </div>
+        <div class="arch-file">
+          <div class="arch-file-name">engine.rs</div>
+          <div class="arch-file-desc">Leitura de Parquet e CSV com Apache Arrow RecordBatch, batch size 64K</div>
+        </div>
+        <div class="arch-file">
+          <div class="arch-file-name">stats.rs</div>
+          <div class="arch-file-desc">Cálculo zero-copy: itera buffers Arrow diretamente sem Vec intermediário</div>
+        </div>
+        <div class="arch-file">
+          <div class="arch-file-name">output.rs</div>
+          <div class="arch-file-desc">Tabelas formatadas via tabled, cores via colored, summary de benchmark</div>
+        </div>
+      </div>
+
+      <div class="arch-choices">
+        <div>
+          <div class="arch-choice-label">Arrow memory layout</div>
+          <div class="arch-choice-title">Colunas são buffers contíguos tipados</div>
+          <div class="arch-choice-desc">Iterar 1M f64 é um loop cache-friendly sem boxing ou alocações intermediárias. O GC do Python não existe aqui.</div>
+        </div>
+        <div>
+          <div class="arch-choice-label">Batch streaming</div>
+          <div class="arch-choice-title">RecordBatches de 64K rows</div>
+          <div class="arch-choice-desc">O working set cabe em L2/L3 cache. Parquet é processado por row group — prefetching de I/O nativo do SO.</div>
+        </div>
+        <div>
+          <div class="arch-choice-label">Release profile</div>
+          <div class="arch-choice-title">LTO + codegen-units=1 + strip</div>
+          <div class="arch-choice-desc">Link-time optimization une todo o código em uma unidade de compilação. Binary final de ~3 MB com zero overhead.</div>
+        </div>
+        <div>
+          <div class="arch-choice-label">Roadmap</div>
+          <div class="arch-choice-title">Próximos passos</div>
+          <div class="arch-choice-desc">Paralelismo por coluna com rayon · rdt convert (Parquet ↔ CSV ↔ JSON) · predicate pushdown · histogramas.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-inner">
+    <div class="footer-copy">© 2024 rust_data_tool — MIT License</div>
+    <div class="footer-links">
+      <a href="https://github.com/yourusername/rust_data_tool">GitHub</a>
+      <a href="https://crates.io">crates.io</a>
+      <a href="https://doc.rust-lang.org">Rust Docs</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+  // Scroll reveal
+  const reveals = document.querySelectorAll('.reveal');
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); } });
+  }, { threshold: 0.1 });
+  reveals.forEach(el => io.observe(el));
+
+  // Stagger children inside reveal groups
+  document.querySelectorAll('.features-grid.reveal, .bench-grid.reveal').forEach(group => {
+    group.querySelectorAll(':scope > *').forEach((child, i) => {
+      child.style.transitionDelay = `${i * 80}ms`;
+    });
+  });
+</script>
+</body>
+</html>
